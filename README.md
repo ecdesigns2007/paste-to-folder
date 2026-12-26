@@ -1,0 +1,85 @@
+<p align="center"><img src="docs/icon.png" width="112" alt="Paste to Folder icon"></p>
+<h1 align="center">Paste to Folder</h1>
+<p align="center">Take a screenshot, click into a folder, press <b>Ctrl+V</b>. It's saved there as a PNG.</p>
+<p align="center">
+  <a href="https://github.com/ecdesigns2007/paste-to-folder/releases/latest"><img src="https://img.shields.io/github/v/release/ecdesigns2007/paste-to-folder?label=download&color=f59e0b" alt="Download the latest release"></a>
+  <a href="https://github.com/ecdesigns2007/paste-to-folder/actions/workflows/build.yml"><img src="https://github.com/ecdesigns2007/paste-to-folder/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
+</p>
+
+Windows File Explorer won't paste a copied image as a file. This tiny tray app makes it work. There's no installer, no admin prompt and nothing else to set up.
+
+| Press Ctrl+V in a folder | Press Enter, done |
+|---|---|
+| ![Save dialog open over a folder](docs/paste.png) | ![The new PNG in the folder](docs/saved.png) |
+
+## Download
+
+1. Get **[PasteToFolder.exe](https://github.com/ecdesigns2007/paste-to-folder/releases/latest/download/PasteToFolder.exe)** from the latest release.
+2. Move it somewhere permanent, such as `Documents\Apps`. It runs from wherever you put it.
+3. Double-click it. A folder icon appears in the system tray.
+
+**Windows may say "Windows protected your PC".** The exe isn't code-signed, so SmartScreen doesn't recognize it. If you're happy to run it, choose **More info**, then **Run anyway**. You can also check the file against the SHA-256 on the release page, or [build it yourself](#build-it-yourself).
+
+Made for and tested on Windows 11. Windows 10 should work but hasn't been tested.
+
+## Use it
+
+1. Copy an image: snip something with **Win+Shift+S**, or use Copy image in a browser.
+2. Click into any File Explorer folder, or the desktop.
+3. Press **Ctrl+V**, type a name if you want one, and press **Enter**.
+
+You can also right-click empty space in a folder and pick **Paste image here**. On Windows 11 that's under **Show more options**, or use Shift+right-click.
+
+Every other Ctrl+V is left alone, including copied files, the address bar, the search box and renaming. It only steps in when the file list has focus and the clipboard holds an image.
+
+The dialog follows your light or dark mode and your accent color:
+
+| Light | Dark |
+|---|---|
+| ![Dialog in light mode](docs/dialog-light.png) | ![Dialog in dark mode](docs/dialog-dark.png) |
+
+## Settings
+
+Right-click the tray icon:
+
+<img src="docs/tray-menu.png" width="420" alt="Tray menu">
+
+- **Ask for a file name**: turn this off to save instantly as `Screenshot 2026-12-26 at 4.33.24 PM.png`.
+- **Show "Paste image here" on right-click**
+- **Start with Windows**
+
+The first run turns all three on.
+
+## Privacy
+
+To notice Ctrl+V, the app uses a Windows keyboard hook. It only checks for that one shortcut and doesn't record what you type. It never connects to the internet.
+
+It keeps its settings and a small log in `%APPDATA%\PasteToFolder`. The log lists the files it saved and any problems.
+
+## Uninstall
+
+1. In the tray menu, untick **Show "Paste image here" on right-click** and **Start with Windows**, then choose **Exit**.
+2. Delete `PasteToFolder.exe` and the `%APPDATA%\PasteToFolder` folder.
+
+## Troubleshooting
+
+- **Nothing happens on Ctrl+V:** click empty space in the file list first, then try again. The log says why a paste was skipped.
+- **"This location isn't a regular folder":** Home, This PC and Libraries aren't real folders, so there's nowhere to save.
+- **You get two copies:** Snipping Tool also saves every snip to `Pictures\Screenshots`. Turn that off in its settings under **Automatically save original screenshots**.
+- **Something else:** [open an issue](https://github.com/ecdesigns2007/paste-to-folder/issues).
+
+## Build it yourself
+
+Clone the repo and run `build.cmd`. It uses the C# compiler that comes with Windows, so there's nothing to install. The result is `bin\PasteToFolder.exe`.
+
+All the code is in [`src/PasteToFolder.cs`](src/PasteToFolder.cs), including the icon, which is drawn in code. That compiler only supports C# 5.
+
+Release downloads are built from this source by [GitHub Actions](.github/workflows/build.yml). To confirm a download came from there:
+
+```
+gh attestation verify PasteToFolder.exe --repo ecdesigns2007/paste-to-folder
+```
+
+## License
+
+[MIT with the Commons Clause](LICENSE). It's free to use, at home or at work, and you can change and share it. You can't sell it, or a product that's mostly this app, without permission. That makes it source-available rather than open source.
