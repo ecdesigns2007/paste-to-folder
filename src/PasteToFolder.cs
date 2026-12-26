@@ -1,6 +1,6 @@
 // Paste to Folder - paste a clipboard image straight into an Explorer folder as a PNG file.
 //
-// Two ways in:
+// Opening a downloaded copy offers to install it (see Installer). The installed copy has two ways in:
 //   * Tray mode (no args): a low-level keyboard hook catches Ctrl+V while an Explorer window or the
 //     Desktop has focus AND the clipboard holds an image (not files). The keystroke is swallowed and a
 //     small "name it / save to" popup appears. Every other Ctrl+V passes through untouched.
@@ -11,6 +11,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -24,7 +25,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Paste to Folder")]
 [assembly: System.Reflection.AssemblyProduct("Paste to Folder")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 Eric Cronin")]
-[assembly: System.Reflection.AssemblyVersion("1.2.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
 
 namespace PasteToFolder
 {
@@ -68,6 +69,10 @@ namespace PasteToFolder
                 return 0;
             }
 
+            bool quiet = Array.IndexOf(args, "--quiet") >= 0;
+            if (cmd == "--uninstall") return Installer.RunUninstall(quiet);
+            if (cmd == "--install" || !Installer.IsInstalledCopy) return Installer.RunInstall(quiet);
+
             bool firstInstance;
             using (var mutex = new Mutex(true, @"Local\PasteToFolder.Tray", out firstInstance))
             {
@@ -77,7 +82,7 @@ namespace PasteToFolder
                         "Paste to Folder", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return 0;
                 }
-                Application.Run(new TrayApp());
+                Application.Run(new TrayApp(cmd == "--welcome"));
             }
             return 0;
         }
@@ -91,9 +96,10 @@ namespace PasteToFolder
         readonly Control invoker = new Control();
         readonly NotifyIcon tray;
         readonly KeyboardHook hook;
+        readonly EventWaitHandle quit = new EventWaitHandle(false, EventResetMode.AutoReset, Installer.QuitEvent);
         volatile bool busy;
 
-        public TrayApp()
+        public TrayApp(bool welcome)
         {
             IntPtr forceHandle = invoker.Handle; // BeginInvoke needs a real window handle on this thread
 
@@ -105,21 +111,16 @@ namespace PasteToFolder
                 Visible = true
             };
 
-            if (settings.IsNew)
+            if (settings.IsNew) settings.Save();
+            if (welcome)
+                tray.ShowBalloonTip(6000, "Paste to Folder is running",
+                    "Take a screenshot, click into any folder, press Ctrl+V.", ToolTipIcon.Info);
+
+            // Setup signals this so an update or uninstall can close the app cleanly.
+            ThreadPool.RegisterWaitForSingleObject(quit, delegate
             {
-                // First run: switch everything on, the user can toggle it off from the tray menu.
-                ShellIntegration.InstallMenu();
-                ShellIntegration.SetStartup(true);
-                settings.Save();
-                tray.ShowBalloonTip(10000, "Paste to Folder is running",
-                    "Take a screenshot, click into any folder, press Ctrl+V.\n\nIt will start with Windows and add \"Paste image here\" to the right-click menu. Change either from the tray icon.", ToolTipIcon.Info);
-            }
-            else
-            {
-                // Re-register so the entries follow the exe if it was moved.
-                if (ShellIntegration.MenuInstalled) ShellIntegration.InstallMenu();
-                if (ShellIntegration.StartupEnabled) ShellIntegration.SetStartup(true);
-            }
+                invoker.BeginInvoke((MethodInvoker)delegate { ExitThread(); });
+            }, null, Timeout.Infinite, true);
 
             hook = new KeyboardHook(OnCtrlV);
         }
@@ -662,6 +663,142 @@ namespace PasteToFolder
         }
     }
 
+    // Install / update / uninstall window. The action runs when the main button is pressed; if it throws, the
+    // message is shown and the window stays open.
+    class SetupForm : Form
+    {
+        readonly Theme theme = Theme.ForApps();
+        readonly Label status;
+        readonly FluentButton go;
+        readonly Action action;
+
+        public SetupForm(string heading, string detail, string button, Action action, params CheckBox[] options)
+        {
+            this.action = action;
+
+            SuspendLayout();
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Font = new Font("Segoe UI", 10F);
+            Text = "Paste to Folder";
+            Icon = AppIcon.Small;
+            BackColor = theme.Content;
+            ForeColor = theme.Text;
+            FormBorderStyle = FormBorderStyle.FixedSingle;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+
+            Controls.Add(new PictureBox
+            {
+                Image = AppIcon.Draw((int)Math.Round(56 * Theme.Scale)),
+                SizeMode = PictureBoxSizeMode.Zoom,
+                Bounds = new Rectangle(24, 20, 56, 56)
+            });
+            Controls.Add(MakeLabel(heading, theme.Text, new Font("Segoe UI Semibold", 13F), new Rectangle(95, 18, 345, 30)));
+            Controls.Add(MakeLabel(detail, theme.SubText, new Font("Segoe UI", 9.5F), new Rectangle(96, 50, 344, 58)));
+
+            int y = 116;
+            for (int i = 0; i < options.Length; i++, y += 32)
+            {
+                options[i].Bounds = new Rectangle(96, y, 344, 28);
+                options[i].TabIndex = i + 2;
+                Controls.Add(options[i]);
+            }
+            status = MakeLabel("", theme.Warning, new Font("Segoe UI", 9F), new Rectangle(24, y + 2, 416, 34));
+            Controls.Add(status);
+
+            var footer = new Footer(theme) { Dock = DockStyle.Bottom, Height = 62, TabIndex = 0 };
+            go = new FluentButton(theme, true, button) { Bounds = new Rectangle(213, 12, 114, 38), TabIndex = 0 };
+            var cancel = new FluentButton(theme, false, "Cancel") { Bounds = new Rectangle(329, 12, 114, 38), TabIndex = 1, DialogResult = DialogResult.Cancel };
+            go.Click += OnGo;
+            footer.Controls.Add(go);
+            footer.Controls.Add(cancel);
+            Controls.Add(footer);
+            AcceptButton = go;
+            CancelButton = cancel;
+            ClientSize = new Size(464, y + 38 + 62);
+            ResumeLayout(false);
+            PerformLayout();
+        }
+
+        Label MakeLabel(string text, Color color, Font font, Rectangle bounds)
+        {
+            return new Label { Text = text, ForeColor = color, BackColor = theme.Content, Font = font, UseMnemonic = false, Bounds = bounds };
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            Native.StyleTitleBar(Handle, theme.Dark, theme.Content);
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            Native.ForceForeground(Handle);
+            go.Focus();
+        }
+
+        void OnGo(object sender, EventArgs e)
+        {
+            go.Enabled = false;
+            status.Text = "Working...";
+            status.Update();
+            try
+            {
+                action();
+                DialogResult = DialogResult.OK;
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Setup failed: " + ex);
+                status.Text = "That didn't work: " + ex.Message;
+                go.Enabled = true;
+            }
+        }
+    }
+
+    class FluentCheckBox : CheckBox
+    {
+        readonly Theme theme;
+
+        public FluentCheckBox(string text, bool isChecked)
+        {
+            theme = Theme.ForApps();
+            Text = text;
+            Checked = isChecked;
+            AutoSize = false;
+            UseMnemonic = false;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(theme.Content);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float s = Theme.Scale, size = 18 * s, x = 3 * s, y = (Height - size) / 2;
+            using (GraphicsPath box = Shapes.RoundRect(new RectangleF(x, y, size, size), 4 * s))
+            using (var fill = new SolidBrush(Checked ? theme.Accent : theme.FieldFill))
+            using (var border = new Pen(Checked ? theme.Accent : theme.FieldBottom))
+            {
+                g.FillPath(fill, box);
+                g.DrawPath(border, box);
+            }
+            if (Checked)
+                using (var pen = new Pen(theme.OnAccent, 1.6f * s) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                    g.DrawLines(pen, new[] { new PointF(x + 4.5f * s, y + 9.2f * s), new PointF(x + 7.7f * s, y + 12.4f * s), new PointF(x + 13.5f * s, y + 6 * s) });
+            if (Focused && ShowFocusCues)
+                using (GraphicsPath ring = Shapes.RoundRect(new RectangleF(x - 2 * s, y - 2 * s, size + 4 * s, size + 4 * s), 5 * s))
+                using (var pen = new Pen(theme.Text, 1.5f * s))
+                    g.DrawPath(pen, ring);
+            int left = (int)(x + size + 9 * s);
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(left, 0, Width - left, Height), theme.Text, theme.Content,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        }
+    }
+
     class Footer : Panel
     {
         readonly Theme theme;
@@ -1055,6 +1192,172 @@ namespace PasteToFolder
         }
     }
 
+    // Per-user install, no admin: the downloaded exe copies itself to LocalAppData\Programs and registers with
+    // Settings > Apps. Opening a newer exe updates it. "--install --quiet" and "--uninstall --quiet" skip the window.
+    static class Installer
+    {
+        public const string QuitEvent = @"Local\PasteToFolder.Quit";
+        const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\PasteToFolder";
+
+        static string Dir
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\PasteToFolder"); }
+        }
+        public static string InstalledExe { get { return Path.Combine(Dir, "PasteToFolder.exe"); } }
+        public static bool IsInstalledCopy
+        {
+            get { return string.Equals(Application.ExecutablePath, InstalledExe, StringComparison.OrdinalIgnoreCase); }
+        }
+        static string Shortcut
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Paste to Folder.lnk"); }
+        }
+        static string Version
+        {
+            get { return System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString(3); }
+        }
+
+        public static int RunInstall(bool quiet)
+        {
+            // Keep the user's current choices on an update; a first install defaults to both on.
+            bool installed = File.Exists(InstalledExe);
+            bool fresh = !installed && Settings.Load().IsNew;
+            bool startup = fresh || ShellIntegration.StartupEnabled;
+            bool menu = fresh || ShellIntegration.MenuInstalled;
+
+            if (quiet) return Quietly(delegate { Install(startup, menu, false); });
+
+            string heading = "Install Paste to Folder";
+            string detail = "Press Ctrl+V in any folder to save a screenshot or copied image there. Installs just for you, no admin needed.";
+            string button = "Install";
+            if (installed)
+            {
+                string old = FileVersionInfo.GetVersionInfo(InstalledExe).ProductVersion ?? "?";
+                if (old.EndsWith(".0") && old.Split('.').Length == 4) old = old.Substring(0, old.Length - 2);
+                bool same = old == Version;
+                heading = same ? "Reinstall Paste to Folder" : "Update Paste to Folder";
+                detail = same ? "Version " + Version + " is already installed. Your settings are kept."
+                              : "Version " + old + " will be replaced with version " + Version + ". Your settings are kept.";
+                button = same ? "Reinstall" : "Update";
+            }
+
+            var startupBox = new FluentCheckBox("Start with Windows", startup);
+            var menuBox = new FluentCheckBox("Add \"Paste image here\" to the right-click menu", menu);
+            Show(new SetupForm(heading, detail, button,
+                delegate { Install(startupBox.Checked, menuBox.Checked, true); }, startupBox, menuBox));
+            return 0;
+        }
+
+        public static int RunUninstall(bool quiet)
+        {
+            if (quiet) return Quietly(Uninstall);
+            Show(new SetupForm("Uninstall Paste to Folder?",
+                "This removes the app and its settings. Images you've saved stay where they are.", "Uninstall", Uninstall));
+            return 0;
+        }
+
+        static void Show(SetupForm form)
+        {
+            using (form) form.ShowDialog(); // a dialog, so setting DialogResult closes it
+        }
+
+        static int Quietly(Action action)
+        {
+            try { action(); return 0; }
+            catch (Exception ex) { Log.Write("Setup failed: " + ex); return 1; }
+        }
+
+        static void Install(bool startup, bool menu, bool welcome)
+        {
+            if (!IsInstalledCopy)
+            {
+                byte[] self = File.ReadAllBytes(Application.ExecutablePath);
+                StopRunning();
+                Directory.CreateDirectory(Dir);
+                for (int attempt = 1; ; attempt++)
+                {
+                    try { File.WriteAllBytes(InstalledExe, self); break; }
+                    catch (IOException) { if (attempt == 20) throw; }              // the old copy is still closing
+                    catch (UnauthorizedAccessException) { if (attempt == 20) throw; }
+                    Thread.Sleep(150);
+                }
+            }
+
+            using (RegistryKey k = Registry.CurrentUser.CreateSubKey(UninstallKey))
+            {
+                k.SetValue("DisplayName", "Paste to Folder");
+                k.SetValue("DisplayVersion", Version);
+                k.SetValue("Publisher", "Eric Cronin");
+                k.SetValue("DisplayIcon", InstalledExe);
+                k.SetValue("InstallLocation", Dir);
+                k.SetValue("InstallDate", DateTime.Now.ToString("yyyyMMdd", CultureInfo.InvariantCulture));
+                k.SetValue("UninstallString", "\"" + InstalledExe + "\" --uninstall");
+                k.SetValue("QuietUninstallString", "\"" + InstalledExe + "\" --uninstall --quiet");
+                k.SetValue("URLInfoAbout", "https://github.com/ecdesigns2007/paste-to-folder");
+                k.SetValue("EstimatedSize", (int)(new FileInfo(InstalledExe).Length / 1024), RegistryValueKind.DWord);
+                k.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+            }
+
+            if (menu) ShellIntegration.InstallMenu(); else ShellIntegration.RemoveMenu();
+            ShellIntegration.SetStartup(startup);
+            CreateShortcut();
+            Process.Start(new ProcessStartInfo(InstalledExe, welcome ? "--welcome" : "") { UseShellExecute = false, WorkingDirectory = Dir });
+        }
+
+        static void Uninstall()
+        {
+            StopRunning();
+            ShellIntegration.RemoveMenu();
+            ShellIntegration.SetStartup(false);
+            File.Delete(Shortcut);
+            if (Directory.Exists(Settings.Dir)) Directory.Delete(Settings.Dir, true);
+            Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false);
+
+            // A running exe can't delete itself, so cmd removes it (and the folder, if empty) once this process exits.
+            string cmd = string.Format("/d /c \"for /l %i in (1,1,15) do @if exist \"{0}\" (ping -n 2 127.0.0.1 >nul & del /f /q \"{0}\") & rd \"{1}\"\"", InstalledExe, Dir);
+            Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), cmd)
+            {
+                UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Environment.SystemDirectory
+            });
+        }
+
+        // Asks the tray app to exit, then ends whatever is left (1.2 and older don't know the quit event).
+        static void StopRunning()
+        {
+            try { using (EventWaitHandle quit = EventWaitHandle.OpenExisting(QuitEvent)) quit.Set(); }
+            catch (WaitHandleCannotBeOpenedException) { }
+
+            for (int i = 0; i < 20 && Others().Count > 0; i++) Thread.Sleep(100);
+            foreach (Process p in Others())
+            {
+                try { p.Kill(); p.WaitForExit(3000); }
+                catch { }
+            }
+        }
+
+        // Other copies in this session, including browser-renamed ones like "PasteToFolder (1)".
+        static List<Process> Others()
+        {
+            Process me = Process.GetCurrentProcess();
+            var found = new List<Process>();
+            foreach (Process p in Process.GetProcesses())
+                if (p.Id != me.Id && p.SessionId == me.SessionId && p.ProcessName.StartsWith("PasteToFolder", StringComparison.OrdinalIgnoreCase))
+                    found.Add(p);
+            return found;
+        }
+
+        static void CreateShortcut()
+        {
+            dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
+            dynamic link = shell.CreateShortcut(Shortcut);
+            link.TargetPath = InstalledExe;
+            link.WorkingDirectory = Dir;
+            link.Description = "Press Ctrl+V in a folder to save the copied image there";
+            link.Save();
+        }
+    }
+
     static class ShellIntegration
     {
         // HKCU only - no admin needed. On Windows 11 these show under "Show more options" (Shift+right-click).
@@ -1065,7 +1368,7 @@ namespace PasteToFolder
         };
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
 
-        static string Exe { get { return Application.ExecutablePath; } }
+        static string Exe { get { return Installer.InstalledExe; } } // never the downloaded copy
 
         public static bool MenuInstalled
         {

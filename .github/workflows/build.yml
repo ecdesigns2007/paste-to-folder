@@ -37,6 +37,11 @@ jobs:
           $saved = [Drawing.Image]::FromFile($files[0].FullName)
           if ($saved.Width -ne 64 -or $saved.Height -ne 48) { throw 'Wrong image size' }
 
+      - name: Test - install, update, uninstall
+        shell: powershell
+        timeout-minutes: 3
+        run: ./tests/setup.ps1 -Exe bin\PasteToFolder.exe
+
       - uses: actions/upload-artifact@v4
         with:
           name: PasteToFolder

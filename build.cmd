@@ -7,7 +7,6 @@ set REFS=/r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /r
 set OPTS=/nologo /target:winexe /optimize+ /platform:anycpu %REFS%
 
 if not exist bin mkdir bin
-taskkill /im PasteToFolder.exe /f >nul 2>&1
 
 rem Pass 1 builds the exe so it can draw its own icon; pass 2 embeds that icon.
 "%CSC%" %OPTS% /out:bin\PasteToFolder.exe src\*.cs || exit /b 1

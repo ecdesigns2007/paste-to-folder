@@ -6,7 +6,7 @@
   <a href="https://github.com/ecdesigns2007/paste-to-folder/actions/workflows/build.yml"><img src="https://github.com/ecdesigns2007/paste-to-folder/actions/workflows/build.yml/badge.svg" alt="Build status"></a>
 </p>
 
-Windows File Explorer won't paste a copied image as a file. This tiny tray app makes it work. There's no installer, no admin prompt and nothing else to set up.
+Windows File Explorer won't paste a copied image as a file. This tiny tray app makes it work. It's one small download, it doesn't need admin rights, and it uninstalls like any other app.
 
 | Press Ctrl+V in a folder | Press Enter, done |
 |---|---|
@@ -15,8 +15,12 @@ Windows File Explorer won't paste a copied image as a file. This tiny tray app m
 ## Download
 
 1. Get **[PasteToFolder.exe](https://github.com/ecdesigns2007/paste-to-folder/releases/latest/download/PasteToFolder.exe)** from the latest release.
-2. Move it somewhere permanent, such as `Documents\Apps`. It runs from wherever you put it.
-3. Double-click it. A folder icon appears in the system tray.
+2. Open it and click **Install**. A folder icon appears in the system tray.
+3. That's it. You can delete the download.
+
+<img src="docs/install.png" width="420" alt="Install window with options to start with Windows and add a right-click entry">
+
+**To update,** download the newer exe, open it and click **Update**. Your settings are kept.
 
 **Windows may say "Windows protected your PC".** The exe isn't code-signed, so SmartScreen doesn't recognize it. If you're happy to run it, choose **More info**, then **Run anyway**. You can also check the file against the SHA-256 on the release page, or [build it yourself](#build-it-yourself).
 
@@ -48,7 +52,7 @@ Right-click the tray icon:
 - **Show "Paste image here" on right-click**
 - **Start with Windows**
 
-The first run turns all three on, which adds a startup entry and a right-click entry for your Windows user only. Untick either one to remove it.
+You choose the last two when you install, and can change them here any time.
 
 ## Privacy
 
@@ -58,8 +62,9 @@ It keeps its settings and a small log in `%APPDATA%\PasteToFolder`. The log list
 
 ## Uninstall
 
-1. In the tray menu, untick **Show "Paste image here" on right-click** and **Start with Windows**, then choose **Exit**.
-2. Delete `PasteToFolder.exe` and the `%APPDATA%\PasteToFolder` folder.
+Go to **Settings > Apps > Installed apps**, find **Paste to Folder**, and choose **Uninstall**. That removes the app, its settings, and its startup and right-click entries. Images you've saved stay where they are.
+
+If you used version 1.2 or older, installing the new version takes over from it. You can then delete the old exe.
 
 ## Troubleshooting
 
@@ -70,7 +75,7 @@ It keeps its settings and a small log in `%APPDATA%\PasteToFolder`. The log list
 
 ## Build it yourself
 
-Clone the repo and run `build.cmd`. It uses the C# compiler that comes with Windows, so there's nothing to install. The result is `bin\PasteToFolder.exe`.
+Clone the repo and run `build.cmd`. It uses the C# compiler that comes with Windows, so there's nothing to install. The result is `bin\PasteToFolder.exe`, which is both the app and its installer. It installs to `%LOCALAPPDATA%\Programs\PasteToFolder`. For scripts, use `--install --quiet` and `--uninstall --quiet`.
 
 All the code is in [`src/PasteToFolder.cs`](src/PasteToFolder.cs), including the icon, which is drawn in code. That compiler only supports C# 5.
 
