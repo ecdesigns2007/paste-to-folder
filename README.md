@@ -48,7 +48,7 @@ Right-click the tray icon:
 - **Show "Paste image here" on right-click**
 - **Start with Windows**
 
-The first run turns all three on.
+The first run turns all three on, which adds a startup entry and a right-click entry for your Windows user only. Untick either one to remove it.
 
 ## Privacy
 
@@ -79,6 +79,14 @@ Release downloads are built from this source by [GitHub Actions](.github/workflo
 ```
 gh attestation verify PasteToFolder.exe --repo ecdesigns2007/paste-to-folder
 ```
+
+## Code signing policy
+
+Releases aren't code-signed yet.
+
+- **Committer, reviewer and approver:** [ecdesigns2007](https://github.com/ecdesigns2007)
+- **Builds:** every release is built from this repository by GitHub Actions
+- **Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it
 
 ## License
 

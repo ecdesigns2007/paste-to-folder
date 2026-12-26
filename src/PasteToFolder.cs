@@ -24,7 +24,7 @@ using Microsoft.Win32;
 [assembly: System.Reflection.AssemblyTitle("Paste to Folder")]
 [assembly: System.Reflection.AssemblyProduct("Paste to Folder")]
 [assembly: System.Reflection.AssemblyCopyright("Copyright (c) 2026 Eric Cronin")]
-[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.1.0")]
 
 namespace PasteToFolder
 {
@@ -111,8 +111,8 @@ namespace PasteToFolder
                 ShellIntegration.InstallMenu();
                 ShellIntegration.SetStartup(true);
                 settings.Save();
-                tray.ShowBalloonTip(6000, "Paste to Folder is running",
-                    "Take a screenshot, click into any folder, press Ctrl+V.", ToolTipIcon.Info);
+                tray.ShowBalloonTip(10000, "Paste to Folder is running",
+                    "Take a screenshot, click into any folder, press Ctrl+V.\n\nIt will start with Windows and add \"Paste image here\" to the right-click menu. Change either from the tray icon.", ToolTipIcon.Info);
             }
             else
             {
