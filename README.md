@@ -82,4 +82,4 @@ gh attestation verify PasteToFolder.exe --repo ecdesigns2007/paste-to-folder
 
 ## License
 
-[MIT with the Commons Clause](LICENSE). It's free to use, at home or at work, and you can change and share it. You can't sell it, or a product that's mostly this app, without permission. That makes it source-available rather than open source.
+[MIT](LICENSE). Free and open source: use it, change it and share it however you like.
